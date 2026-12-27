@@ -226,8 +226,12 @@ Reference branch used while preparing this Pi 5 first-boot fork: https://github.
 
 How much is copied or changed: this is a large fork-style full application package. It includes substantial original SG1 v4 project code plus Pi 5 / 64-bit install changes, hardware-profile selection, PCA9685 servo support and TMC2209 STEP/DIR support.
 
-## First Boot Desktop 0.2.30 and RC4
+## First Boot Desktop 0.2.31 and RC4
 
-[Download the desktop installers, Pi RC4 ZIP, source archive and checksums](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.30).
+[Download the desktop installers, Pi RC4 ZIP, source archive and checksums](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.31).
+
+The test release has separate ZIPs for Windows x64, Windows ARM64 and macOS Universal. See the [installation guide in Polish](DESKTOP-INSTALL-PL.md).
+
+Before reinstalling, the review shows detected extra LEDs and add-ons. The report confirms the LED mappings saved in the backup and checks supported add-ons after a keep-data reinstall.
 
 The installer reconnects the outgoing tunnel close notification after preserving installed integrations. It leaves the selected animation manager in place. The loopback regression exercises HTTP close, timeout, compatibility with an older manager, incoming sessions, and non-default peer ports.
