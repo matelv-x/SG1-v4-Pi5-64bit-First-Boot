@@ -102,39 +102,20 @@ def main():
             hidden=True,
         )
 
-        set_record(
-            config,
-            "hardware_config_fields",
-            hardware_config_fields,
-            "list",
-            "Config keys visible for the selected hardware profile",
-            protected=True,
-            hidden=True,
-        )
-
-        set_record(config, "stepper_driver", stepper_driver)
-        set_record(config, "stepper_use_motor_hat", stepper_use_motor_hat, hidden=True)
-        set_record(
-            config,
-            "software_update_enabled",
-            profile_id == "original",
-            hidden=profile_id != "original",
-        )
-        apply_chevron_labels(config, profile_id)
-
-        tmc_keys = [
-            "tmc2209_direction_setup_seconds",
-            "tmc2209_dir_pin",
-            "tmc2209_enable_active_low",
-            "tmc2209_enable_pin",
-            "tmc2209_step_pin",
-            "tmc2209_step_pulse_seconds",
-        ]
-
-        for key in tmc_keys:
-            if key in config:
-                config[key]["hidden"] = stepper_driver != "tmc2209"
-
+        config.pop("hardware_config_fields",None)
+        for key in list(config):
+            if key.startswith("tmc2209_"):
+                if stepper_driver!="tmc2209":
+                    del config[key]
+                else:
+                    config[key]["hidden"]=False
+        config["hardware_profile"]["enum_values"]=[profile_id]
+        config["stepper_driver"]=dict(type="string-enum",value=stepper_driver,
+            enum_values=[stepper_driver],desc="Installed stepper",hidden=True,protected=True)
+        config["stepper_use_motor_hat"]=dict(type="bool",value=stepper_use_motor_hat,
+            desc="Installed Motor HAT",hidden=True,protected=True)
+        set_record(config,"software_update_enabled",False,hidden=True,protected=True)
+        apply_chevron_labels(config,profile_id)
         with path.open("w", encoding="utf-8") as handle:
             json.dump(config, handle, indent=2)
             handle.write("\n")

@@ -1,143 +1,71 @@
-Pi 5 first boot install
-=======================
+**RC4** Read RC4.md first for migration, restore and repair.
 
-Use this package on a fresh Raspberry Pi 5 with Raspberry Pi OS 64-bit Lite or
-Desktop.
+# SG1 v4 First Boot for Raspberry Pi 3, 4 and 5
 
-Tested target: Raspberry Pi OS 64-bit based on Debian Trixie. Debian Bookworm is
-not verified for this first-boot package.
+## Before starting
 
-Before running this installer:
+Use Raspberry Pi OS with NetworkManager and a user named pi. Start from a separate source directory outside /home/pi/sg1_v4. This installer runs after Linux starts. It does not flash a card or edit firmware overlays. Configure the country, network and SSH key in Raspberry Pi Imager before a headless boot. Keep local console or Ethernet access available until you have confirmed a second SSH login.
 
-1. Flash a fresh Raspberry Pi OS image with Raspberry Pi Imager.
-2. Use Raspberry Pi OS 64-bit for Raspberry Pi 5.
-3. Use Desktop/Full/with desktop if you want the graphical double-click
-   installer, or Lite if you will install over SSH/terminal.
-4. Boot the Pi once and complete the normal first-run setup.
-5. Enable SSH if installing remotely.
-6. Connect Wi-Fi or Ethernet and confirm internet access.
-7. Then download or clone this first-boot package.
+The installer reads the device tree model and the Debian userland architecture. The test matrix covers simulated Pi 3 and 4 with armhf or arm64, and Pi 5 with arm64. Pi 3/4 use the Pi 3/4 requirements with rpi_ws281x. Pi 5 retains its original dependency lists. Real boards, radio operation, physical I2C devices and package installation still need validation.
 
-Desktop users can download the ZIP in the Raspberry Pi browser, unpack it on the
-Desktop or in Downloads, open the extracted folder, and double-click:
+All three profiles are available on every supported board. Interactive installation displays all three choices and suggests a profile when the I2C scan is conclusive. Choose 1, 2 or 3 to confirm. To skip the menu, pass an explicit profile or use `--hardware-profile auto`. Without a terminal, the default is automatic detection. An ambiguous scan in automatic mode stops the installer.
 
-```text
-Install SG1 v4 Desktop.desktop
+| I2C devices on bus 1 | Profile |
+|---|---|
+| 0x60, 0x61 and 0x62 | original |
+| 0x40 and 0x60 | servo_motorhat |
+| 0x40 alone | Select servo_tmc2209 manually only after checking the driver |
+
+An I2C address alone cannot establish the presence of a STEP/DIR driver. An ambiguous reading requires a selection at the terminal or an explicit hardware profile. Missing required addresses stop installation. If I2C was disabled, enable it in raspi-config, reboot and retry. Check wiring and mechanical calibration before starting a motor.
+
+## Fresh installation
+
+Run one command from the unpacked source directory. The desktop example leaves the service stopped for inspection.
+
+```sh
+sudo bash install.sh --keep-hostname
+sudo bash install_desktop.sh --keep-hostname --no-start
 ```
 
-Lite/headless users should SSH into the Pi and place the package under
-`/home/pi`, normally as `/home/pi/sg1_v4`.
+For a confirmed TMC2209 build add `--hardware-profile servo_tmc2209`. For an existing installation, see the recovery section first. The terminal installer enables the service for boot. The desktop installer starts it immediately unless you use `--no-start`.
 
-Install flow:
+## Network and remote access
 
-After renaming the folder to `/home/pi/sg1_v4`:
+Keep the existing network by declining the Wi-Fi prompt. To join a WPA personal or open network, run locally with `--configure-wifi`. Enter a blank password only for an open network. Use `--wifi-country US` only where applicable. Prefer the prompt over password arguments that appear in shell history. With no terminal, the installer needs a supplied SSID if configuration was requested.
 
-```bash
-sudo chmod u+x /home/pi/sg1_v4/install/*.sh
-cd /home/pi/sg1_v4/install
-sudo ./install.sh
+The installer unblocks radio software switches when configuring Wi-Fi, checks wlan0, the selected profile, SSID and IPv4 address, and enables reconnection. Existing profiles are retained. A failed new association removes the new profile and attempts to reconnect the previous one. A default IPv4 route and DNS lookup are required. A configured Ethernet route can satisfy the route check. A disabled firmware overlay or missing driver can prevent wlan0 from appearing. Check the active boot configuration for dtoverlay=disable-wifi and correct it locally before rebooting. No boot file is edited automatically.
+
+The default SSH check requires openssh-server, an enabled and active ssh.service, valid sshd configuration and an SSH banner on local port 22. Use `--no-ssh` to leave SSH alone on intentionally customized systems. The installer preserves account passwords and sudo policy. A banner does not prove a particular key works. Verify from a second terminal.
+
+## Save and restore one gate
+
+Wait for idle. Stop the gate and any installed message writers and white LED watcher. From this source folder create a new private directory using the backup command below. Its parent must exist.
+
+```sh
+sudo python3 install/gate_data.py backup /var/backups/sg1-transfer
+sudo python3 install/gate_data.py verify /var/backups/sg1-transfer
+```
+
+Copy the entire private directory securely to storage outside the source card. Keep the original backup. It is unencrypted and may contain private messages and pairing data. Use only a trusted copy from your own gate. Checksums detect accidental changes and do not authenticate the source.
+
+On the destination, verify again. Use one of the following commands, depending on whether you need the complete installer or only data restoration.
+
+```sh
+sudo bash install.sh --restore /var/backups/sg1-transfer --keep-hostname
+sudo python3 install/gate_data.py restore-base /var/backups/sg1-transfer
+```
+
+The standalone restore requires an installed, stopped application. Back up its current state before overwriting data. The full installer requires --restore for an existing gate, saves an additional dated snapshot under /var/backups, and moves the existing application and virtual environment aside. The hardware selection made during installation takes precedence over transferred driver settings. Standalone restoration should use the same hardware profile. Never operate two gates using the same identity at once.
+
+The transfer includes the SG1 settings, local gate address, address book, call history and log, selected board and add-on preferences, local pairing file, inbox and both known sent databases when present. Photos and read receipts stored in these databases travel with them. Files absent from the source are omitted. The backup requires a populated local address. Stop if an expected database is missing from manifest.json. SQLite backups are checked before installation. The data restore stages changes and rolls back replacements on a write exception. This does not guarantee recovery from power loss or roll back operating system changes.
+
+Install compatible add-ons separately before testing their data. Network profiles, SSH and Subspace/WireGuard keys, API secrets outside these files, system services, voice models and sound files require separate migration. This tool does not read raw card images or encrypted archives.
+
+After verifying the restored address and calibration, start the gate when safe and check its status.
+
+```sh
 sudo systemctl start stargate.service
+systemctl status stargate.service --no-pager
 ```
 
-The root shortcut also works:
-
-```bash
-cd /home/pi/sg1_v4
-sudo bash install.sh
-sudo systemctl start stargate.service
-```
-
-Desktop install:
-
-```bash
-cd /home/pi/sg1_v4
-sudo bash install_desktop.sh
-```
-
-Or double-click `Install SG1 v4 Desktop` from the extracted folder.
-
-Hardware profiles:
-
-The installer asks which hardware is connected:
-
-1. `original` - original 3 x Motor HAT gate.
-2. `servo_motorhat` - PCA9685 servo chevrons + 1 x Motor HAT stepper.
-3. `servo_tmc2209` - PCA9685 servo chevrons + TMC2209 stepper.
-
-Software update safety:
-
-- profile `original` keeps the original Git software updater enabled and
-  visible in the web Configuration page;
-- profiles `servo_motorhat` and `servo_tmc2209` automatically set the original
-  Git software updater to `False` and hide it in the web Configuration page;
-- use tested Pi 5 installer packages for future updates to the modified servo
-  profiles.
-
-The choice can also be passed directly:
-
-```bash
-sudo bash install.sh --hardware-profile servo_tmc2209
-sudo bash install_desktop.sh --hardware-profile servo_tmc2209
-```
-
-SSH and Wi-Fi:
-
-SSH is enabled by default. Wi-Fi can be configured during install:
-
-```bash
-sudo bash install.sh --configure-wifi
-sudo bash install_desktop.sh --configure-wifi
-```
-
-Or passed directly:
-
-```bash
-sudo bash install.sh --wifi-country US --wifi-ssid "My WiFi" --wifi-password "my-password"
-```
-
-What the installer does:
-
-- sets hostname to `stargate`, so web and SSH are reachable as
-  `http://stargate.local` and `ssh pi@stargate.local`;
-- enables SSH, I2C, and SPI;
-- optionally configures Wi-Fi credentials;
-- does not disable onboard audio;
-- installs `/home/pi/sg1_v4`;
-- creates `/home/pi/venv_v4`;
-- installs exact package versions recovered from the working Pi 5 backup;
-- applies the chosen hardware profile and hides unrelated hardware fields from
-  `config.htm`;
-- sets `pi` password to `sg1` and enables passwordless sudo for the `pi` user;
-- configures Apache for the web interface;
-- installs `stargate.service` with safe-off hooks matched to the selected hardware profile.
-
-Audio:
-
-The `soundfx/` folder contains dummy/placeholder folders only. This keeps the
-installer working and preserves the expected folder layout, but the original
-audio files are not included.
-
-After installation, or before running the installer if preparing a local copy,
-copy the original audio files supplied by Kristian with the official/original
-sound package into:
-
-```text
-/home/pi/sg1_v4/soundfx
-```
-
-`audio_enable` remains enabled. The software tolerates empty audio folders, but
-audio playback will only work after the original files are copied into the
-matching `soundfx` subfolders.
-
-After install/reboot the prompt should be:
-
-```text
-pi@stargate:~ $
-```
-
-Emergency Motor HAT off:
-
-```bash
-sudo systemctl stop stargate.service
-sudo /home/pi/venv_v4/bin/python /home/pi/sg1_v4/scripts/motorhat_all_off.py --sleep
-```
+Run `python3 -B tests/test_pi345.py` for local tests with synthetic data.

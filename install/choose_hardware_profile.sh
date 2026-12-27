@@ -31,36 +31,24 @@ if [ "${1:-}" != "" ]; then
 fi
 
 if [ ! -t 0 ]; then
-  load_profile "servo_tmc2209"
-  printf '%s\n' "$PROFILE_ID"
-  exit 0
+  exit 1
 fi
 
 cat >&2 <<'EOF'
 
-Select SG1 v4 hardware profile:
-  1) Original 3 x Motor HAT
-     Choose this for the original Jordan/Kristian hardware.
-     - 3 stacked Adafruit Motor HAT boards
-     - chevrons moved by DC motors
-     - glyph ring stepper connected to a Motor HAT
-
-  2) Servo chevrons + 1 x Motor HAT stepper
-     Choose this for a Pi 5 conversion with servo chevrons,
-     but the glyph ring still driven by one Motor HAT.
-     - PCA9685 servo board for chevrons
-     - 1 Adafruit Motor HAT for the glyph ring stepper
-
-  3) Servo chevrons + TMC2209 stepper
-     Choose this for matelv-x's Pi 5 servo/TMC2209 build.
-     - PCA9685 servo board for chevrons
-     - TMC2209 STEP/DIR driver for the glyph ring stepper
+Select the gate hardware for Raspberry Pi 3, 4 or 5:
+  1) 3 x Motor HAT
+     DC chevron motors and Motor HAT ring stepper
+  2) 1 x Motor HAT + servos
+     PCA9685 chevron servos and Motor HAT ring stepper
+  3) TMC2209 + servos
+     PCA9685 chevron servos and TMC2209 STEP/DIR ring driver
 
 EOF
 
 while true; do
-  read -r -p "Hardware profile [1-3, default 3]: " choice
-  choice="${choice:-3}"
+  read -r -p "Hardware profile [1-3]: " choice
+
   if PROFILE="$(profile_from_choice "$choice")"; then
     load_profile "$PROFILE"
     echo "Selected: $PROFILE_NAME" >&2

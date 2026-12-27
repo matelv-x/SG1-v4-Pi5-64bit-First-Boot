@@ -1,82 +1,16 @@
-# SG1 v4 Pi 5 64-bit First Boot
+**RC4** Read RC4.md first for migration, restore and repair.
 
-[![Downloads](https://img.shields.io/github/downloads/matelv-x/SG1-v4-Pi5-64bit-First-Boot/total?label=downloads)](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases)
+# SG1 v4 First Boot for Raspberry Pi 3, 4 and 5
 
-First-boot SG1 v4 installer/fork for **Raspberry Pi 5 only** running **64-bit Raspberry Pi OS**.
+This candidate supports Raspberry Pi 3/4 with armhf and arm64 userlands and Raspberry Pi 5 with arm64. It detects the board, checks I2C hardware, verifies SSH and network availability, and can transfer gate settings and history. It runs on an already booted Raspberry Pi OS system.
 
-Tested target: **Raspberry Pi OS 64-bit based on Debian Trixie**. Debian Bookworm is the previous Raspberry Pi OS generation and is **not verified** for this first-boot package.
+| Raspberry Pi | 3 x Motor HAT | 1 x Motor HAT + servos | TMC2209 + servos |
+|---|---|---|---|
+| Pi 3 | 1 | 2 | 3 |
+| Pi 4 | 1 | 2 | 3 |
+| Pi 5 | 1 | 2 | 3 |
 
-This repository is public so Raspberry Pi 5 users can install the first-boot package directly.
-
-## What this is,
-
-This is a complete first-boot SG1 v4 package prepared for Pi 5 hardware profiles, including xinux87's PCA9685 servo chevrons matelv-x's/codex TMC2209 STEP/DIR glyph-ring stepper profile.
-
-## Before installing this first-boot package,
-
-Do this first. The installer assumes Raspberry Pi OS is already installed, booted once, and connected to the network.
-
-1. Flash a fresh Raspberry Pi OS image with **Raspberry Pi Imager**.
-2. Use a **Raspberry Pi 5** and a **64-bit** Raspberry Pi OS image.
-3. Recommended/tested image: **Raspberry Pi OS 64-bit / Debian Trixie**.
-4. Choose the edition that matches how you will install:
-   - **Desktop / Full / with desktop** - use this if you want the graphical desktop and double-click installer.
-   - **Lite** - use this if you will install over SSH/terminal only.
-5. Boot the Pi and complete the normal first-run setup before running this installer:
-   - create/confirm the user,
-   - set country/locale/timezone/keyboard,
-   - enable SSH if you will install remotely,
-   - connect Wi-Fi or Ethernet,
-   - confirm the Pi can reach the internet.
-6. Only after that, download or clone this first-boot package.
-
-For Desktop installs, you can download the ZIP with the Raspberry Pi browser, unpack it on the Desktop or in Downloads, open the extracted folder, and double click:
-
-```text
-Install SG1 v4 Desktop.desktop
-```
-
-For Lite/headless installs, SSH into the Pi and clone into `/home/pi` using the command block below.
-
-Bookworm note: this package may work on Bookworm, but it has not been tested there. Use Trixie unless you are deliberately testing a Bookworm build and are ready to fix Python/package differences.
-
-## First boot install, non-desktop / SSH
-
-```bash
-cd /home/pi
-sudo systemctl stop stargate.service 2>/dev/null || true
-sudo rm -rf /home/pi/sg1_v4 /home/pi/venv_v4
-git clone https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot.git sg1_v4
-cd /home/pi/sg1_v4/install
-sudo chmod +x install.sh
-sudo ./install.sh
-sudo systemctl start stargate.service
-systemctl status stargate.service --no-pager -l
-```
-
-## First boot install, desktop terminal
-
-```bash
-cd /home/pi
-sudo systemctl stop stargate.service 2>/dev/null || true
-sudo rm -rf /home/pi/sg1_v4 /home/pi/venv_v4
-git clone https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot.git sg1_v4
-cd /home/pi/sg1_v4
-chmod +x install_desktop.sh
-sudo ./install_desktop.sh
-sudo systemctl start stargate.service
-systemctl status stargate.service --no-pager -l
-```
-
-## First boot install, desktop double click
-
-You can also download/unpack the ZIP, open the extracted folder in the Raspberry Pi Desktop file manager, and double click:
-
-```text
-Install SG1 v4 Desktop.desktop
-```
-
-If the desktop asks how to open it, choose to execute/run it.
+Read the [installation and recovery guide](FIRST_BOOT_INSTALL.md) before starting. Use a spare card for physical tests. The integration checks used a Linux ARM64 guest with simulated Pi peripherals, package installation and radio.
 
 ## Audio files / soundfx
 
@@ -92,7 +26,7 @@ The software can install and run with empty audio folders, but audio playback wi
 
 ## Physical calibration required
 
-The Pi 5 first-boot installer only installs the software and selects the hardware backend. It does **not** calibrate the glyph-ring stepper motor or the servo chevrons to your physical gate. Every printed/mechanical gate is a little different, so check the selected hardware profile after install.
+The first-boot installer only installs the software and selects the hardware backend. It does **not** calibrate the glyph-ring stepper motor or the servo chevrons to your physical gate. Every printed/mechanical gate is a little different, so check the selected hardware profile after install.
 
 Calibration requirements by hardware profile:
 
@@ -284,17 +218,6 @@ If a servo moves the wrong way, swap its `open_angle` and `closed_angle` values 
 
 
 
-## Restore / remove
-
-This is a first-boot full application install. To remove it and start again:
-
-```bash
-sudo systemctl stop stargate.service 2>/dev/null || true
-sudo rm -rf /home/pi/sg1_v4 /home/pi/venv_v4
-```
-
-Then reinstall from a known-good backup or re-run the first boot commands above.
-
 ## Attribution and originality
 
 Original base project: StargateProject SG1 software from the BuildAStargate/Jordan/Kristian/Jonnerd project lineage.
@@ -302,3 +225,9 @@ Original base project: StargateProject SG1 software from the BuildAStargate/Jord
 Reference branch used while preparing this Pi 5 first-boot fork: https://github.com/xinux87/StargateProject-software/tree/sg1_without_internet
 
 How much is copied or changed: this is a large fork-style full application package. It includes substantial original SG1 v4 project code plus Pi 5 / 64-bit install changes, hardware-profile selection, PCA9685 servo support and TMC2209 STEP/DIR support.
+
+## First Boot Desktop 0.2.30 and RC4
+
+[Download the desktop installers, Pi RC4 ZIP, source archive and checksums](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.30).
+
+The installer reconnects the outgoing tunnel close notification after preserving installed integrations. It leaves the selected animation manager in place. The loopback regression exercises HTTP close, timeout, compatibility with an older manager, incoming sessions, and non-default peer ports.

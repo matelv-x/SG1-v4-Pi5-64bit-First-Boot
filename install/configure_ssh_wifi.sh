@@ -1,165 +1,79 @@
 #!/bin/bash
 set -euo pipefail
-
-ENABLE_SSH="${ENABLE_SSH:-1}"
-CONFIGURE_WIFI="${CONFIGURE_WIFI:-}"
-WIFI_SSID="${WIFI_SSID:-}"
-WIFI_PASSWORD="${WIFI_PASSWORD:-}"
-WIFI_COUNTRY="${WIFI_COUNTRY:-}"
-
+die() { echo "$*" >&2; exit 1; }
 as_root() {
-  if [ "$(id -u)" -eq 0 ]; then
-    "$@"
-  else
-    sudo "$@"
-  fi
+  if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
 }
-
-enable_ssh() {
-  [ "$ENABLE_SSH" = "1" ] || return 0
-
-  echo "Enabling SSH"
-  if command -v raspi-config >/dev/null 2>&1; then
-    as_root raspi-config nonint do_ssh 0 || true
-  fi
-
-  as_root systemctl enable ssh >/dev/null 2>&1 || true
-  as_root systemctl start ssh >/dev/null 2>&1 || true
+check_ssh() {
+  [ "${ENABLE_SSH:-1}" = 1 ] || return 0
+  as_root /usr/sbin/sshd -t
+  as_root systemctl is-enabled --quiet ssh
+  as_root systemctl is-active --quiet ssh
+  timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/22; read -r banner <&3; [[ $banner == SSH-* ]]' ||
+    die "SSH not responding on localhost:22. Check sshd settings."
 }
-
-ask_wifi_credentials() {
-  if [ "$WIFI_SSID" != "" ]; then
-    CONFIGURE_WIFI=1
-    return 0
-  fi
-
-  if [ "$CONFIGURE_WIFI" = "0" ]; then
-    return 0
-  fi
-
-  if [ ! -t 0 ]; then
-    CONFIGURE_WIFI=0
-    return 0
-  fi
-
-  if [ "$CONFIGURE_WIFI" != "1" ]; then
-    echo
-    read -r -p "Configure Wi-Fi now? [y/N]: " answer
-    answer="${answer:-N}"
-    case "$answer" in
-      y|Y|yes|YES) CONFIGURE_WIFI=1 ;;
-      *) CONFIGURE_WIFI=0; return 0 ;;
-    esac
-  fi
-
-  read -r -p "Wi-Fi SSID: " WIFI_SSID
-  if [ "$WIFI_SSID" = "" ]; then
-    echo "No SSID entered; skipping Wi-Fi setup."
-    CONFIGURE_WIFI=0
-    return 0
-  fi
-
-  read -r -s -p "Wi-Fi password/passphrase (leave blank for open network): " WIFI_PASSWORD
-  echo
-
-  read -r -p "Wi-Fi country code [US]: " WIFI_COUNTRY
-  WIFI_COUNTRY="${WIFI_COUNTRY:-US}"
-}
-
-set_wifi_country() {
-  [ "${WIFI_COUNTRY:-}" != "" ] || return 0
-
-  echo "Setting Wi-Fi country to $WIFI_COUNTRY"
-  if command -v raspi-config >/dev/null 2>&1; then
-    as_root raspi-config nonint do_wifi_country "$WIFI_COUNTRY" || true
-  fi
-}
-
-configure_wifi_nmcli() {
-  if ! command -v nmcli >/dev/null 2>&1; then
-    return 1
-  fi
-
-  echo "Configuring Wi-Fi with NetworkManager"
-  as_root rfkill unblock wifi >/dev/null 2>&1 || true
-  as_root nmcli radio wifi on >/dev/null 2>&1 || true
-  as_root nmcli device set wlan0 managed yes >/dev/null 2>&1 || true
-  as_root nmcli device wifi rescan ifname wlan0 >/dev/null 2>&1 || true
-  sleep 3
-
-  for _ in 1 2 3; do
-    if [ "$WIFI_PASSWORD" = "" ]; then
-      as_root nmcli device wifi connect "$WIFI_SSID" ifname wlan0 && return 0
-    else
-      as_root nmcli device wifi connect "$WIFI_SSID" password "$WIFI_PASSWORD" ifname wlan0 && return 0
-    fi
-    as_root nmcli device wifi rescan ifname wlan0 >/dev/null 2>&1 || true
-    sleep 3
-  done
-
-  # Some mixed WPA2/WPA3 networks are visible in scans but fail direct connect.
-  # Build an explicit WPA-PSK connection as a more stable fallback.
-  as_root nmcli connection delete "$WIFI_SSID" >/dev/null 2>&1 || true
-  as_root nmcli connection add type wifi ifname wlan0 con-name "$WIFI_SSID" ssid "$WIFI_SSID" >/dev/null
-  if [ "$WIFI_PASSWORD" = "" ]; then
-    as_root nmcli connection modify "$WIFI_SSID" 802-11-wireless.mode infrastructure ipv4.method auto ipv6.method disabled
-  else
-    as_root nmcli connection modify "$WIFI_SSID" 802-11-wireless.mode infrastructure 802-11-wireless-security.key-mgmt wpa-psk 802-11-wireless-security.psk "$WIFI_PASSWORD" ipv4.method auto ipv6.method disabled
-  fi
-  as_root nmcli connection up "$WIFI_SSID"
-}
-
-configure_wifi_wpa_supplicant() {
-  local conf
-  conf="/etc/wpa_supplicant/wpa_supplicant.conf"
-
-  if ! command -v wpa_passphrase >/dev/null 2>&1; then
-    return 1
-  fi
-
-  echo "Configuring Wi-Fi with wpa_supplicant"
-  as_root mkdir -p /etc/wpa_supplicant
-  {
-    echo "country=${WIFI_COUNTRY:-US}"
-    echo "ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev"
-    echo "update_config=1"
-    if [ "$WIFI_PASSWORD" = "" ]; then
-      cat <<EOF
-network={
-    ssid="$WIFI_SSID"
-    key_mgmt=NONE
-}
-EOF
-    else
-      wpa_passphrase "$WIFI_SSID" "$WIFI_PASSWORD"
-    fi
-  } | as_root tee "$conf" >/dev/null
-
-  as_root chmod 600 "$conf"
-  as_root rfkill unblock wifi >/dev/null 2>&1 || true
-  as_root systemctl restart wpa_supplicant >/dev/null 2>&1 || true
-  as_root systemctl restart dhcpcd >/dev/null 2>&1 || true
-}
-
 configure_wifi() {
-  ask_wifi_credentials
-  [ "$CONFIGURE_WIFI" = "1" ] || return 0
-
-  set_wifi_country
-
-  if configure_wifi_nmcli; then
-    echo "Wi-Fi configured for SSID: $WIFI_SSID"
-    return 0
+  local country="${WIFI_COUNTRY:-}" ssid="${WIFI_SSID:-}" password="${WIFI_PASSWORD:-}" reply
+  if [[ -z $ssid && -t 0 && -z ${CONFIGURE_WIFI:-} ]]; then
+    read -r -p "Configure Wi-Fi now? [y/N] " reply
+    [[ $reply =~ ^[Yy] ]] && CONFIGURE_WIFI=1
   fi
-
-  if configure_wifi_wpa_supplicant; then
-    echo "Wi-Fi configured for SSID: $WIFI_SSID"
-    return 0
+  [[ -n $ssid || ${CONFIGURE_WIFI:-0} == 1 ]] || return 0
+  if [[ -z $ssid ]]; then
+    [[ -t 0 ]] || die "Wi-Fi requested without an SSID."
+    read -r -p 'Wi-Fi SSID: ' ssid
+    read -rs -p 'Password (empty for open network): ' password
+    echo
   fi
-
-  echo "WARNING: Could not configure Wi-Fi automatically. No supported Wi-Fi manager found."
-  return 0
+  [[ -n $ssid ]] || die "Empty SSID"
+  command -v nmcli >/dev/null || die "NetworkManager is required."
+  as_root systemctl is-active --quiet NetworkManager
+  if [[ -n ${SSH_CONNECTION:-} || -n ${SSH_TTY:-} ]] && [[ -n $country ]]; then
+    die "Change the Wi-Fi country from a local terminal."
+  fi
+  if [[ -n $country ]]; then
+    [[ $country =~ ^[A-Z]{2}$ ]] || die "Use a two-letter country code."
+    as_root raspi-config nonint do_wifi_country "$country"
+  fi
+  as_root rfkill unblock wifi
+  as_root nmcli radio wifi on
+  if ! as_root nmcli device set wlan0 managed yes; then
+    echo "Check for dtoverlay=disable-wifi in the active boot configuration and reboot after correcting it." >&2
+    die "NetworkManager cannot manage wlan0"
+  fi
+  local active
+  active=$(as_root nmcli -g GENERAL.CON-UUID device show wlan0)
+  if [[ -z $active || $active == -- || $(as_root nmcli --escape no -g 802-11-wireless.ssid connection show uuid "$active") != "$ssid" ]]; then
+    [[ -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || die "Use a local terminal to change Wi-Fi while using SSH."
+    local uuid path helper
+    helper="$(dirname "${BASH_SOURCE[0]}")/wifi_profile.py"
+    uuid=$(printf '%s' "$password" | as_root python3 "$helper" "$ssid")
+    [[ $uuid =~ ^[0-9a-f-]{36}$ ]] || die "Invalid profile UUID"
+    path="/etc/NetworkManager/system-connections/SG1-$uuid.nmconnection"
+    if ! as_root nmcli connection load "$path" ||
+       ! as_root nmcli --wait 40 connection up uuid "$uuid" ifname wlan0; then
+      as_root nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || true
+      as_root rm -f -- "$path"
+      if [[ -n $active && $active != -- ]]; then
+        as_root nmcli --wait 30 connection up uuid "$active" ifname wlan0 || true
+      fi
+      die "Could not join Wi-Fi. Existing profiles preserved."
+    fi
+    active="$uuid"
+  fi
+  [[ -n $active && $active != -- ]] || die "No active Wi-Fi profile"
+  [[ $(as_root nmcli --escape no -g 802-11-wireless.ssid connection show uuid "$active") == "$ssid" ]] || die "Wrong SSID"
+  as_root nmcli -g IP4.ADDRESS device show wlan0 | grep -Eq '^[0-9]+\.' || die "No IPv4 on wlan0"
+  [[ $(as_root nmcli -g GENERAL.CON-UUID device show wlan0) == "$active" ]] || die "Wi-Fi profile inactive"
+  as_root nmcli connection modify uuid "$active" connection.autoconnect yes
+  echo "Wi-Fi verified on wlan0"
 }
-
-enable_ssh
+if [[ ${ENABLE_SSH:-1} == 1 ]]; then
+  as_root systemctl enable --now ssh || die "SSH unavailable. Check openssh-server and masked units before retrying."
+  check_ssh
+fi
 configure_wifi
+ip -4 route show default | grep -q '^default ' || die "Missing default route"
+getent ahostsv4 pypi.org >/dev/null || die "DNS unavailable"
+check_ssh
+echo "Network preflight complete"
