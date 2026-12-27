@@ -1,58 +1,58 @@
-# SG1 First Boot Pi 3/4/5 RC4
+# SG1 First Boot RC4 for Raspberry Pi 3, 4, and 5
 
-RC4 instaluje podstawowy SG1 4.0.0a24 na uruchomionym Raspberry Pi OS. Warianty Lite i Desktop korzystają z tych samych trybów migracji. Przygotuj Wi-Fi lub Ethernet, konto `pi` i dostęp SSH w Raspberry Pi Imager. Instalator uruchamiaj z katalogu poza `/home/pi/sg1_v4`.
+RC4 installs base SG1 4.0.0a24 on an already running Raspberry Pi OS system. The Lite and Desktop variants support the same migration modes. Use Raspberry Pi Imager to prepare Wi-Fi or Ethernet, the `pi` user, and SSH. Run the installer from a directory outside `/home/pi/sg1_v4`. For the computer-side wizard, see the [Desktop installation guide](DESKTOP-INSTALL.md).
 
-| Tryb | Kiedy go użyć | Co robi |
+| Mode | When to use it | What it does |
 |---|---|---|
-| `--migrate KATALOG` | Nowa karta, świeży Raspberry Pi OS | Instaluje SG1 i przenosi dane bramy z pakietu RC4. |
-| `--restore KATALOG` | Ponowna instalacja SG1 po awarii lub na zastępczej karcie | Instaluje świeżą bazę SG1, zachowuje dotychczasowe katalogi aplikacji i środowiska Pythona z datą, odtwarza dane z kopii. Obsługuje również starszą kopię RC3. |
-| `--repair KATALOG` | SG1 v4 jest już zainstalowany, ale brakuje adresu, mapowania lub Subspace albo mają błędne wartości | Przywraca tylko lokalny adres, mapowanie chevronów i Subspace. Przed zapisem zachowuje poprzednie pliki w `/var/backups/sg1-repair-…`. |
+| `--migrate DIRECTORY` | A new card with fresh Raspberry Pi OS | Installs SG1 and transfers gate data from an RC4 bundle. |
+| `--restore DIRECTORY` | Recovery after a failure or installation on a replacement card | Installs fresh SG1, preserves dated copies of any previous application and Python environment directories, and restores backup data. It also accepts older RC3 backups. |
+| `--repair DIRECTORY` | SG1 v4 is already installed, but the local address, mapping, or Subspace settings are missing or wrong | Restores the local address, chevron mapping, and Subspace from RC4. It saves previous files under `/var/backups/sg1-repair-…` before writing. |
 
-## 1. Eksport ze starej karty
+## 1. Export from the old card
 
-Jeśli przenosisz Subspace, do eksportu i weryfikacji potrzebne jest narzędzie `wg` z pakietu `wireguard-tools`. Na starej, bezczynnej bramie zatrzymaj SG1 oraz działające usługi Spoken Messages, VPN sender i `stargate_white`. W starym v3 zakończ także proces SG1 uruchamiany z konsoli. Użyj jednego polecenia zgodnego z wersją starej instalacji.
-
-```sh
-sudo python3 install/gate_transfer.py export-v3 /var/backups/sg1-migracja
-sudo python3 install/gate_transfer.py export-v4 /var/backups/sg1-migracja
-```
-
-Jeśli stara karta jest zamontowana pod Linuksem jako dodatkowy dysk, przekaż ścieżkę do **partycji głównej** przez `--source-root /mnt/stara-karta`. Możesz też użyć katalogu, do którego skopiowano pliki z zachowaniem ich struktury. V3 czyta `/home/sg1/sg1/stargate_address.py` i `chevrons.py`. V4 czyta `/home/pi/sg1_v4`, a bazy znanych dodatków również z `/var/lib`. Dla v4 spoza First Boot bez zapisanego profilu domyślny jest `original`. Dla zewnętrznej instalacji z serwami podaj jej jawny `--profile servo_motorhat` albo `--profile servo_tmc2209`.
-
-Pakiet zawiera klucz prywatny Subspace, jeśli źródło korzysta z Subspace. Eksport wymaga katalogu z uprawnieniami `0700`, a pliki mają `0600`. Przenieś pakiet prywatnym, szyfrowanym kanałem i zachowaj właściciela `root` oraz tryby plików na celu, np. w archiwum tar przez SSH. Nie zapisuj kopii klucza w repozytorium ani na udziale z publicznym odczytem. Sam ZIP instalatora nie zawiera danych żadnej bramy.
-
-Jeśli stary plik `subspace.conf` nie ma przydzielonego adresu, dodaj do eksportu `--subspace-ip TWOJ_PRZYDZIELONY_ADRES`. RC4 sprawdza zgodność kluczy przez `wg pubkey`, normalizuje plik konfiguracji i zachowuje ten sam adres Subspace. Konfiguracje z poleceniami `PreUp`, `PostUp`, `PreDown` lub `PostDown` wymagają ręcznego przeglądu i migracji. Brama lokalna bez Subspace może mieć pakiet bez danych WireGuard.
-
-## 2. Instalacja, odtworzenie albo naprawa
-
-Przykłady dla 3× Motor HAT. Wybierz właściwy tryb i profil.
+Moving Subspace requires `wg` from `wireguard-tools` for export and verification. Wait for the old gate to be idle, then stop SG1 and any running Spoken Messages, VPN Sender, and `stargate_white` services. For v3, also stop any SG1 process launched from the console. Run the command for the installed version.
 
 ```sh
-sudo bash install.sh --migrate /var/backups/sg1-migracja --keep-hostname --hardware-profile original
-sudo bash install_desktop.sh --restore /var/backups/sg1-migracja --keep-hostname --hardware-profile original
-sudo bash install.sh --repair /var/backups/sg1-migracja --hardware-profile original
+sudo python3 install/gate_transfer.py export-v3 /var/backups/sg1-migration
+sudo python3 install/gate_transfer.py export-v4 /var/backups/sg1-migration
 ```
 
-Do odtwarzania na istniejącym systemie zatrzymaj wymienione usługi SG1. Jeżeli kopia zawiera Subspace, zatrzymaj także istniejący interfejs Subspace. Jeżeli łączysz się z bramą przez Subspace, najpierw przejdź na połączenie lokalne. W przypadku starszego tunelu uruchomionego ręcznie interfejs może wymagać zatrzymania przez `wg-quick down subspace`.
+If Linux mounts the old card as a secondary drive, pass the mounted **root partition** with `--source-root /mnt/old-card`. You can also use a directory containing the same file tree. For v3, RC4 reads `/home/sg1/sg1/stargate_address.py` and `chevrons.py`. For v4, it reads `/home/pi/sg1_v4` and known add-on databases under `/var/lib`. For a v4 system installed outside First Boot, a missing saved profile defaults to `original`. For an external servo installation, pass `--profile servo_motorhat` or `--profile servo_tmc2209` explicitly.
 
-RC4 odtwarza `/etc/wireguard/subspace.conf`, `privatekey` i `publickey` oraz włącza `wg-quick@subspace.service` na kolejny rozruch. Migracja i odtworzenie z pakietu RC4 nie uruchamiają bramy w trakcie instalacji. **Wyłącz starą bramę przed uruchomieniem nowej z tą samą tożsamością.** Po starcie sprawdź nazwę, lokalny adres, klucz publiczny, IP i stan ONLINE w Subspace oraz działanie fizycznych chevronów.
+If the source uses Subspace, the export contains its private key. The export requires a `0700` directory and `0600` files. Transfer it through a private encrypted channel and preserve root ownership and permissions on the destination, for example by sending a tar archive over SSH. Keep it out of repositories and publicly readable shares. The installer ZIP contains no gate identity.
 
-## Zakres przenoszenia
+If an older `subspace.conf` omits the assigned address, add `--subspace-ip YOUR_ASSIGNED_ADDRESS` when exporting. RC4 validates the key pair with `wg pubkey`, normalizes the configuration, and preserves the assigned Subspace address. Configurations with `PreUp`, `PostUp`, `PreDown`, or `PostDown` commands require manual review and migration. A local-only gate can export a bundle without WireGuard data.
 
-RC4 dla 3× Motor HAT przywraca białą diodę kalibracyjną BCM24, jeśli sprawdzony sterownik z kopii zawiera obsługiwaną metodę `get_calibration_led()`. Wystarczy kopia utworzona aktualnym RC4 albo kopia 0.2.28, która zawiera `hardware/original-chevron-driver.txt`. Dioda jest aktywna stanem wysokim i przy pierwszym użyciu zostaje zainicjalizowana jako zgaszona. Instalator zgłasza konflikt z zajętym BCM24 lub aktywnym albo włączonym w autostarcie White-LED-Watcherem. Pozostałe lokalne zmiany kodu pozostają w prywatnej kopii do przeglądu. Kopia bez danych diody nie powoduje jej doinstalowania.
+## 2. Migrate, restore, or repair
 
-### Przywrócenie białej diody po czystej instalacji
+These examples use the 3 × Motor HAT profile. Choose the operation and hardware profile for your gate.
 
-1. Użyj Desktop 0.2.29 i trybu **Restore** na świeżym Raspberry Pi OS. Wybierz kopię RC4 i profil **3 × Motor HAT**. Jeśli SG1 już działa na nowej karcie i chcesz odtworzyć tożsamość oraz mapowanie bez ponownej wymiany aplikacji, użyj **Repair**.
-2. Gdy masz tylko folder `sg1_v4` z BackupUSB, przygotuj na komputerze z Linuksem kopię tego drzewa pod `/mnt/odzysk/home/pi/sg1_v4`. Jeśli masz także pliki Subspace, umieść ich kopie pod odpowiadającą ścieżką `/mnt/odzysk/etc/wireguard`. Wyeksportuj pakiet poleceniem `sudo python3 install/gate_transfer.py export-v4 /var/backups/sg1-migracja --source-root /mnt/odzysk --profile original`. W Desktop wybierz kopię w katalogu na Pi albo archiwum tar tego katalogu. Sam folder aplikacji nie zawiera tożsamości Subspace.
-3. W raporcie operacji sprawdź `Verified calibration LED: BCM24 (active high, initially off).` oraz mapę szewronów. White-LED-Watcher jest osobnym dodatkiem. Przed włączeniem którejkolwiek integracji potwierdź, która z nich ma sterować BCM24.
+```sh
+sudo bash install.sh --migrate /var/backups/sg1-migration --keep-hostname --hardware-profile original
+sudo bash install_desktop.sh --restore /var/backups/sg1-migration --keep-hostname --hardware-profile original
+sudo bash install.sh --repair /var/backups/sg1-migration --hardware-profile original
+```
 
-Starsza kopia RC3 bez mapy wymaga osobnego źródła, np. eksportu aktualnym RC4 ze zamontowanej starej karty.
+For restoration on an existing system, stop the SG1 services listed above. If the backup includes Subspace, stop the existing Subspace interface too. If your current connection uses Subspace, switch to a local connection first. For an older tunnel started manually, you may need `wg-quick down subspace`.
 
-- **V3, 3× Motor HAT.** RC4 odczytuje znane deklaracje Pythona bez wykonywania plików. Wyjścia silników używane przez chevrony 1–7 są przekładane na kanały v4. Chevrony 8 i 9 zachowują LED i symulowany napęd, zgodnie z działaniem v3 przy połączeniu przychodzącym. Fizyczne piny LED są zachowane, a kanały niewykorzystywane pozostają symulowane. Własne wpisy `fan_gates` trafiają do książki adresowej v4. Opcjonalny stary `sg1.log` pozostaje w pakiecie jako archiwum.
-- **V4, 3× Motor HAT.** RC4 przenosi numerację kanałów i rozpoznawane indywidualne przypisania GPIO w oryginalnym sterowniku, w tym realne LED na kanałach 8 i 9. Obsługuje też rozpoznawane przypisania wyjść Motor HAT. Zmienia tylko odpowiednie wpisy LED i silników w sterowniku. Nietypowe sterowniki, np. z wyliczanym mapowaniem GPIO, wymagają ręcznego przeniesienia.
-- **V4, serwa.** RC4 przenosi kanały PCA9685 i przypisania LED GPIO w znanym układzie sterownika. Przy migracji lub odtworzeniu profilu TMC2209 zachowuje też jego znane ustawienia i odrzuca konflikt GPIO między LED i sterownikiem krokowym.
-- **Odtwarzanie bazy.** V4 zachowuje lokalny adres, obsługiwane ustawienia SG1, kalibrację i historię dostępną w plikach SG1. Dodatki, ich ustawienia i bazy zgromadzone w kopii instaluje się i odtwarza osobno. Wi-Fi, klucze SSH, Cloudflare oraz inne tunele VPN konfiguruje się osobno w Raspberry Pi OS. Starsza kopia RC3 może odtworzyć tylko dane, które zawiera. Do przeniesienia Subspace wykonaj eksport RC4.
-- **Naprawa.** Zachowuje istniejący kod i dane dodatków, pozostałe wpisy książki adresowej oraz ustawienia spoza zakresu naprawy. Uszkodzony plik adresu lub mapowania może zostać odbudowany na podstawie wzorca v4 i zapisanej kopii. Gdy istniejącego sterownika nie da się bezpiecznie zinterpretować, użyj odtworzenia świeżej bazy z zachowaniem jego kopii.
+RC4 restores `/etc/wireguard/subspace.conf`, `privatekey`, and `publickey` and enables `wg-quick@subspace.service` for the next boot. Migration and restore from an RC4 bundle leave the gate stopped during installation. **Power off the source gate before starting the destination with the same identity.** After starting it, check the gate name, local address, public key, Subspace IP and ONLINE status, and physical chevron operation.
 
-Instrukcja odniesienia: [SG1 v3.x → v4](https://github.com/jonnerd154/StargateProject-software/blob/master/UPGRADING_FROM_V3.X.md).
+## What RC4 carries over
+
+On the 3 × Motor HAT profile, RC4 restores the white BCM24 calibration LED when the backed-up driver contains a supported `get_calibration_led()` method. Use a backup from current RC4 or a 0.2.28 backup containing `hardware/original-chevron-driver.txt`. The LED is active high and starts off on first use. RC4 reports conflicts if BCM24 is already assigned or White-LED-Watcher is running or enabled at boot. Other local code changes remain in the private backup for review. A backup with no calibration LED information leaves the LED unconfigured.
+
+### Restore the white calibration LED after a clean installation
+
+1. Use a Desktop release with calibration LED recovery, such as 0.2.31. On a fresh Raspberry Pi OS system, choose **Restore**, select the RC4 backup, and choose **3 × Motor HAT**. If SG1 is already running on the new card and you only need to recover the identity and mapping, use **Repair**.
+2. If BackupUSB only contains an `sg1_v4` directory, reproduce that tree on a Linux computer under `/mnt/recovery/home/pi/sg1_v4`. If you also have Subspace files, place copies in `/mnt/recovery/etc/wireguard`. Export with `sudo python3 install/gate_transfer.py export-v4 /var/backups/sg1-migration --source-root /mnt/recovery --profile original`. In Desktop, select the backup directory on the Pi or a tar archive of that directory. The application folder alone does not contain Subspace identity.
+3. Look for `Verified calibration LED: BCM24 (active high, initially off).` and the chevron map in the operation report. White-LED-Watcher is a separate add-on. Confirm which integration should control BCM24 before enabling it.
+
+An older RC3 backup without a mapping requires another source, such as an export from the old card with current RC4.
+
+- **SG1 v3 with 3 × Motor HAT.** RC4 reads known Python declarations without executing the files. It maps motor outputs for chevrons 1–7 to the v4 channels. Chevrons 8 and 9 keep their LEDs and simulated drives, matching the v3 incoming-connection behavior. RC4 preserves physical LED pins and keeps unused channels simulated. Custom `fan_gates` entries are transferred to the v4 address book. An optional old `sg1.log` remains in the bundle as an archive.
+- **SG1 v4 with 3 × Motor HAT.** RC4 preserves channel numbering and recognized custom GPIO assignments in the original driver, including physical LEDs on channels 8 and 9. It also supports recognized Motor HAT output assignments. RC4 updates the corresponding LED and motor entries in the driver. Unusual drivers, such as ones that compute GPIO mappings dynamically, require manual transfer.
+- **SG1 v4 with servos.** RC4 preserves PCA9685 channels and GPIO LED assignments in supported driver layouts. In TMC2209 migration or restore, it preserves known driver settings and rejects GPIO conflicts between LEDs and the stepper driver.
+- **Base restore.** For v4, RC4 preserves the local address, supported SG1 configuration, calibration, and history available in SG1 files. Install and restore add-ons, their settings, and their backed-up databases separately. Configure Wi-Fi, SSH keys, Cloudflare, and other VPNs separately in Raspberry Pi OS. Older RC3 backups can only restore their own contents. Use an RC4 export to transfer Subspace.
+- **Repair.** RC4 preserves existing add-on code and data, other address book entries, and settings outside the repair scope. It can rebuild a damaged address or mapping file from the v4 template and the saved data. If RC4 cannot safely interpret the current driver, use a fresh base restore that preserves a backup of the previous installation.
+
+Reference guide for [upgrading SG1 v3.x to v4](https://github.com/jonnerd154/StargateProject-software/blob/master/UPGRADING_FROM_V3.X.md).

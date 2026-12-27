@@ -1,4 +1,4 @@
-**RC4** Read RC4.md first for migration, restore and repair.
+For the desktop installer, see the [English installation guide](DESKTOP-INSTALL.md). For command-line migration, restore and repair, see the [RC4 guide](RC4.md).
 
 # SG1 v4 First Boot for Raspberry Pi 3, 4 and 5
 
@@ -230,7 +230,7 @@ How much is copied or changed: this is a large fork-style full application packa
 
 [Download the desktop installers, Pi RC4 ZIP, source archive and checksums](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.31).
 
-The test release has separate ZIPs for Windows x64, Windows ARM64 and macOS Universal. See the [installation guide in Polish](DESKTOP-INSTALL-PL.md).
+[English desktop installation guide](DESKTOP-INSTALL.md) · [Polish translation](DESKTOP-INSTALL-PL.md).
 
 Before reinstalling, the review shows detected extra LEDs and add-ons. The report confirms the LED mappings saved in the backup and checks supported add-ons after a keep-data reinstall.
 
