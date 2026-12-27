@@ -2,9 +2,9 @@
 
 First Boot Desktop runs on your computer and installs SG1 over SSH on a Raspberry Pi that is already running Raspberry Pi OS.
 
-## 1. Download and open the installer
+## 1. Open the installer from the files you received
 
-Get the packages from the [First Boot Desktop 0.2.31 prerelease](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.31).
+Use the ZIP for your computer from the supplied files. You only need to open one desktop package. The desktop installer already includes the Pi-side RC4 payload.
 
 | Your computer | Package suffix |
 |---|---|
@@ -45,6 +45,8 @@ On **Preparation**, enable diagnostic logging before running the operation. On *
 
 ## Source and checksums
 
-The source ZIP contains Desktop sources, the bundled RC4 payload, build inputs and instructions, and tests. `SHA256SUMS` lists the hashes of the original release files. On macOS, run `shasum -a 256 -c SHA256SUMS` with the listed files in the same directory. On Windows, compare the published hash with `Get-FileHash -Algorithm SHA256 <file>`.
+`SG1-FirstBoot-Desktop-0.2.31-Source.zip` is for inspecting or building the source. `SG1-FirstBoot-Pi345-RC4.zip` is for running the installer directly on the Pi. The desktop workflow needs neither separate archive.
 
-See the [RC4 migration, restore, and repair guide](RC4.md) for the Pi-side command-line workflow.
+Use the supplied `SHA256SUMS` to check file integrity. If you received every listed file, run `shasum -a 256 -c SHA256SUMS` on macOS from that folder. If you only received one ZIP, compute its hash with `shasum -a 256 <file>` on macOS or `Get-FileHash -Algorithm SHA256 <file>` on Windows, then compare it with the corresponding line in `SHA256SUMS`.
+
+For the Pi-side command-line workflow, see `RC4.md` inside the separate Pi RC4 ZIP, if it was included.

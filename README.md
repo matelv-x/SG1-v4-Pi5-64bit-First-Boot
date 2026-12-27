@@ -228,7 +228,7 @@ How much is copied or changed: this is a large fork-style full application packa
 
 ## First Boot Desktop 0.2.31 and RC4
 
-[Download the desktop installers, Pi RC4 ZIP, source archive and checksums](https://github.com/matelv-x/SG1-v4-Pi5-64bit-First-Boot/releases/tag/firstboot-desktop-v0.2.31).
+If you already have the First Boot 0.2.31 files, extract the desktop ZIP for your computer and open the installer. The desktop package includes the Pi-side RC4 payload. The standalone Pi ZIP and the source ZIP are for separate workflows.
 
 [English desktop installation guide](DESKTOP-INSTALL.md) · [Polish translation](DESKTOP-INSTALL-PL.md).
 
