@@ -3,21 +3,29 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$SCRIPT_DIR"
-STAMP="$(date +%Y%m%d-%H%M%S)"
+STAMP="$(date +%Y%m%d-%H%M%S)-$$"
+RESTORE_DIR=""
+RESTORE_MODE=""
+RC4_BUNDLE=0
+TRANSACTION=0
+WAS_GATE_ENABLED=0
+APP_WRITES=0
+VENV_WRITES=0
+SERVICE_WRITES=0
 APP_DIR="${APP_DIR:-/home/pi/sg1_v4}"
 VENV_DIR="${VENV_DIR:-/home/pi/venv_v4}"
 HOSTNAME_VALUE="stargate"
 SET_HOSTNAME=1
 HOSTNAME_EXPLICIT=0
-SET_PI_PASSWORD=0
+
 START_SERVICE=1
 HARDWARE_PROFILE="${HARDWARE_PROFILE:-}"
 PROFILE_ID=""
 PROFILE_NAME=""
 PROFILE_DESC=""
-REQUIREMENTS_FILE="requirements_pi5_backup_lock.txt"
-STEPPER_DRIVER="tmc2209"
-STEPPER_USE_MOTOR_HAT="false"
+REQUIREMENTS_FILE=""
+STEPPER_DRIVER=""
+STEPPER_USE_MOTOR_HAT=""
 HARDWARE_CONFIG_FIELDS=""
 CONFIGURE_WIFI="${CONFIGURE_WIFI:-}"
 WIFI_SSID="${WIFI_SSID:-}"
@@ -33,19 +41,21 @@ Usage:
 Options:
   --set-hostname [name]   Set gate network name, default: stargate.local
   --keep-hostname         Keep the current Raspberry Pi hostname
-  --set-pi-password       Set user pi password to sg1 and enable passwordless sudo
-  --hardware-profile NAME Hardware profile: original, servo_motorhat, servo_tmc2209
+  --migrate DIR          Install on a new card using a verified RC4 bundle
+  --restore DIR          Reinstall using an RC4 bundle or a legacy SG1 backup
+  --repair DIR           Restore identity and Subspace in an existing v4 install
+  --hardware-profile NAME Hardware profile: auto, original, servo_motorhat, servo_tmc2209
   --configure-wifi        Prompt for Wi-Fi credentials during install
   --wifi-ssid SSID        Wi-Fi network name; implies --configure-wifi
   --wifi-password PASS    Wi-Fi password/passphrase
-  --wifi-country CC       Wi-Fi country code, default: US
+  --wifi-country CC       Wi-Fi country code, default: preserve OS setting
   --no-ssh                Do not enable SSH
   --no-start              Install but do not start stargate.service
   -h, --help              Show this help
 
-This installer is for Raspberry Pi OS Desktop 64-bit. It preserves the desktop
+This installer is for Raspberry Pi OS Desktop. It preserves the desktop
 session: it does not force console autologin, does not disable the display
-manager, and does not change the user's password unless requested.
+manager, and does not change the user's password.
 EOF
 }
 
@@ -64,9 +74,14 @@ while [ "$#" -gt 0 ]; do
       SET_HOSTNAME=0
       shift
       ;;
-    --set-pi-password)
-      SET_PI_PASSWORD=1
-      shift
+    --migrate|--restore|--repair)
+      [[ -z $RESTORE_MODE && -n ${2:-} && $2 != --* ]] || {
+        echo "Specify one migration, restore or repair mode and its directory." >&2
+        exit 2
+      }
+      RESTORE_MODE="${1#--}"
+      RESTORE_DIR="$2"
+      shift 2
       ;;
     --hardware-profile)
       HARDWARE_PROFILE="${2:-}"
@@ -186,16 +201,6 @@ trust_desktop_launcher() {
   fi
 }
 
-motorhat_all_off() {
-  if command -v i2cset >/dev/null 2>&1; then
-    as_root i2cset -y 1 0x60 0xFA 0x00 >/dev/null 2>&1 || true
-    as_root i2cset -y 1 0x60 0xFB 0x00 >/dev/null 2>&1 || true
-    as_root i2cset -y 1 0x60 0xFC 0x00 >/dev/null 2>&1 || true
-    as_root i2cset -y 1 0x60 0xFD 0x10 >/dev/null 2>&1 || true
-    as_root i2cset -y 1 0x60 0x00 0x10 >/dev/null 2>&1 || true
-  fi
-}
-
 configure_hostname() {
   [ "$SET_HOSTNAME" = "1" ] || return 0
 
@@ -258,24 +263,10 @@ configure_ssh_wifi() {
     bash "$SCRIPT_DIR/install/configure_ssh_wifi.sh"
 }
 
-configure_pi_login_if_requested() {
-  [ "$SET_PI_PASSWORD" = "1" ] || return 0
-  if ! id pi >/dev/null 2>&1; then
-    echo "User pi does not exist; skipping pi password setup"
-    return 0
-  fi
-
-  echo "Setting pi password and passwordless sudo"
-  echo "pi:sg1" | as_root chpasswd
-  echo "pi ALL=(ALL) NOPASSWD:ALL" | as_root tee /etc/sudoers.d/010_pi-nopasswd >/dev/null
-  as_root chmod 0440 /etc/sudoers.d/010_pi-nopasswd
-}
-
 install_system_packages() {
   echo "Installing system packages needed by SG1 v4 on Raspberry Pi OS Desktop"
-  as_root apt-get update
   as_root apt-get install -y \
-    python3-dev python3-venv python3-pip python3-lgpio liblgpio-dev \
+    build-essential python3-dev python3-venv python3-pip python3-lgpio liblgpio-dev \
     libasound2-dev i2c-tools python3-smbus apache2 avahi-daemon \
     swig git wireguard wireguard-tools xdg-utils curl xbindkeys xdotool kbd
 
@@ -298,12 +289,11 @@ install_app_files() {
       as_root mv "$APP_DIR" "${APP_DIR}.backup-${STAMP}"
     fi
 
+    APP_WRITES=1
     echo "Copying SG1 v4 code to $APP_DIR"
-    as_root mkdir -p "$APP_DIR"
-    as_root cp -a "$SRC_DIR/." "$APP_DIR/"
+    as_root python3 "$SRC_DIR/install/runtime.py" "$APP_DIR" "$PROFILE_ID"
   fi
 
-  as_root rm -rf "$APP_DIR/web/retro" "$APP_DIR/soundfx/alarm"
   as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$APP_DIR"
   as_root chmod u+x "$APP_DIR"/scripts/*.py "$APP_DIR"/util/* "$APP_DIR"/install/*.sh "$APP_DIR"/install_desktop.sh 2>/dev/null || true
 }
@@ -314,16 +304,25 @@ install_python_venv() {
     as_root mv "$VENV_DIR" "${VENV_DIR}.backup-${STAMP}"
   fi
 
+  VENV_WRITES=1
   echo "Creating fresh Python venv at $VENV_DIR"
+  if [[ $TRANSACTION == 0 ]]; then
+    trap 'if [[ -d "${VENV_DIR}.backup-${STAMP}" ]]; then
+          if [[ -d $VENV_DIR ]]; then as_root mv "$VENV_DIR" "${VENV_DIR}.failed-$STAMP"; fi
+          as_root mv "${VENV_DIR}.backup-${STAMP}" "$VENV_DIR"
+        fi' EXIT
+  fi
   as_root python3 -m venv "$VENV_DIR"
   as_root "$VENV_DIR/bin/python" -m pip install --upgrade pip setuptools wheel
-  as_root "$VENV_DIR/bin/python" -m pip install -r "$APP_DIR/$REQUIREMENTS_FILE"
+  as_root "$VENV_DIR/bin/python" -m pip install -r "$SRC_DIR/$REQUIREMENTS_FILE"
+  as_root "$VENV_DIR/bin/python" -m pip check
+  if [[ $TRANSACTION == 0 ]]; then trap - EXIT; fi
   as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$VENV_DIR"
 }
 
 apply_hardware_profile() {
   echo "Applying hardware profile: $PROFILE_NAME"
-  as_root python3 "$APP_DIR/install/apply_hardware_profile.py" \
+  as_root python3 "$SRC_DIR/install/apply_hardware_profile.py" \
     "$APP_DIR" \
     "$PROFILE_ID" \
     "$STEPPER_DRIVER" \
@@ -341,31 +340,6 @@ configure_software_update_access() {
     echo "Disabling Git software updates for the modified hardware profile"
     as_root git config --global --unset-all safe.directory "^${APP_DIR}$" 2>/dev/null || true
   fi
-}
-
-install_systemd_service() {
-  echo "Installing Stargate systemd service"
-  as_root tee /etc/systemd/system/stargate.service >/dev/null <<'EOT'
-[Unit]
-Description=BuildAStargate.com Stargate Daemon (SG1)
-Wants=network-online.target
-After=network-online.target rc-local.service
-
-[Service]
-Type=simple
-WorkingDirectory=/home/pi/sg1_v4
-ExecStartPre=/home/pi/venv_v4/bin/python /home/pi/sg1_v4/scripts/motorhat_all_off.py --sleep
-ExecStartPre=/home/pi/venv_v4/bin/python /home/pi/sg1_v4/scripts/tmc2209_disable.py
-ExecStart=/home/pi/venv_v4/bin/python /home/pi/sg1_v4/main.py --daemon
-ExecStopPost=/home/pi/venv_v4/bin/python /home/pi/sg1_v4/scripts/motorhat_all_off.py --sleep
-ExecStopPost=/home/pi/venv_v4/bin/python /home/pi/sg1_v4/scripts/tmc2209_disable.py
-
-[Install]
-WantedBy=multi-user.target
-EOT
-
-  as_root systemctl daemon-reload
-  as_root systemctl enable stargate.service
 }
 
 configure_apache() {
@@ -501,19 +475,26 @@ EOT
   rm -f /tmp/sg1-stargate-web.desktop
 }
 
-echo "Stopping Stargate service if present"
-as_root systemctl stop stargate.service 2>/dev/null || true
-choose_hardware_profile
-check_hardware_profile
-motorhat_all_off
-configure_pi_interfaces
-configure_ssh_wifi
+source "$SRC_DIR/install/preflight.sh"
+source "$SRC_DIR/install/transfer.sh"
+begin_transfer
+if [[ $RESTORE_MODE == repair ]]; then exit 0; fi
+preflight
 install_system_packages
-configure_pi_login_if_requested
-install_app_files
-apply_hardware_profile
-configure_software_update_access
+if [[ $RC4_BUNDLE == 1 ]]; then
+  python3 "$SRC_DIR/install/gate_transfer.py" verify "$RESTORE_DIR" --profile "$PROFILE_ID"
+fi
+begin_install_transaction
 install_python_venv
+motorhat_all_off
+install_app_files
+restore_gate
+apply_hardware_profile
+as_root python3 "$SRC_DIR/install/verify_base.py" "$APP_DIR" "$PROFILE_ID"
+if [[ $RC4_BUNDLE == 1 ]]; then
+  python3 "$SRC_DIR/install/gate_transfer.py" base "$RESTORE_DIR" --profile "$PROFILE_ID"
+fi
+SERVICE_WRITES=1
 install_systemd_service
 configure_apache
 configure_pcmanfm_launching
@@ -522,7 +503,9 @@ choose_hostname
 configure_hostname
 motorhat_all_off
 
-if [ "$START_SERVICE" = "1" ]; then
+as_root python3 "$SRC_DIR/install/wormhole_close.py" "$APP_DIR"
+finish_transfer
+if [ "$START_SERVICE" = "1" ] && [[ $RC4_BUNDLE == 0 ]]; then
   echo "Starting Stargate service"
   as_root systemctl restart stargate.service
 fi
@@ -533,8 +516,7 @@ echo "Open the web UI:"
 echo "  http://localhost/"
 if [ "$SET_HOSTNAME" = "1" ]; then
   echo "  http://${HOSTNAME_VALUE}.local/"
-  echo "SSH:"
-  echo "  ssh ${TARGET_USER}@${HOSTNAME_VALUE}.local"
+  if [[ $ENABLE_SSH == 1 ]]; then echo "  ssh ${TARGET_USER}@${HOSTNAME_VALUE}.local"; fi
 else
   echo "  http://$(hostname).local/"
 fi

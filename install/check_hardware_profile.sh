@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE="${1:-}"
-ASSUME_YES="${ASSUME_YES:-0}"
+
 
 if [ "$PROFILE" = "" ]; then
   echo "Usage: check_hardware_profile.sh PROFILE" >&2
@@ -32,18 +32,8 @@ scan_i2c_addresses() {
     return 1
   fi
 
-  i2cdetect -y 1 2>/dev/null | awk '
-    NR > 1 {
-      row = $1
-      gsub(":", "", row)
-      for (i = 2; i <= NF; i++) {
-        if ($i != "--") {
-          col = i - 2
-          printf "0x%s%x\n", substr(row, 1, 1), col
-        }
-      }
-    }
-  '
+  i2cdetect -y 1 | awk '/:/ {for (i=2;i<=NF;i++) if ($i ~ /^[0-9a-fA-F][0-9a-fA-F]$/) print "0x" tolower($i)}'
+
 }
 
 contains_address() {
@@ -61,17 +51,8 @@ if [ "${PROFILE_ID:-}" = "servo_tmc2209" ]; then
 fi
 
 if ! detected="$(scan_i2c_addresses)"; then
-  echo "WARNING: i2cdetect is not available or I2C bus 1 cannot be scanned."
-  echo "Installation can continue, but hardware cannot be verified now."
-  if [ "$ASSUME_YES" = "1" ] || [ ! -t 0 ]; then
-    exit 0
-  fi
-  read -r -p "Continue anyway? [Y/n]: " answer
-  answer="${answer:-Y}"
-  case "$answer" in
-    y|Y|yes|YES) exit 0 ;;
-    *) echo "Install cancelled."; exit 1 ;;
-  esac
+  echo "I2C bus unavailable. Check I2C and reboot before retrying." >&2
+  exit 1
 fi
 
 echo "Detected I2C devices:"
@@ -81,6 +62,16 @@ else
   sed 's/^/  /' <<<"$detected"
 fi
 
+if [[ $PROFILE_ID != original ]] && contains_address 0x61 "$detected" && contains_address 0x62 "$detected"; then
+  echo "Conflicting Motor HAT configuration" >&2
+  exit 1
+fi
+for address in 0x40 0x60 0x61 0x62; do
+  if contains_address "$address" "$detected" && [[ " $EXPECTED_I2C_ADDRESSES " != *" $address "* ]]; then
+    echo "Unexpected controller $address, check selected profile." >&2
+    exit 1
+  fi
+done
 missing=""
 for expected in $EXPECTED_I2C_ADDRESSES; do
   expected="$(normalize_i2c_address "$expected")"
@@ -107,16 +98,4 @@ fi
 echo
 echo "WARNING: selected profile does not match the currently detected I2C hardware."
 echo "Missing required device(s):$missing"
-echo "Installation can continue; SG1 may run in simulation/no-hardware mode until hardware is connected."
-
-if [ "$ASSUME_YES" = "1" ] || [ ! -t 0 ]; then
-  echo "Continuing because installer is non-interactive."
-  exit 0
-fi
-
-read -r -p "Continue anyway? [Y/n]: " answer
-answer="${answer:-Y}"
-case "$answer" in
-  y|Y|yes|YES) exit 0 ;;
-  *) echo "Install cancelled."; exit 1 ;;
-esac
+exit 1

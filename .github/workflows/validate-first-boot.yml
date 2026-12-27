@@ -1,0 +1,30 @@
+name: Validate First Boot
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags:
+      - 'firstboot-desktop-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: First Boot source and remote close
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: Check installer shell syntax
+        run: |
+          set -e
+          for script in install.sh install_desktop.sh install/*.sh; do bash -n "$script"; done
+      - name: Verify runtime sources and exercise remote close
+        run: bash tests/validate-remote-close.sh
+      - name: Run First Boot platform tests
+        run: python3 -B tests/test_pi345.py

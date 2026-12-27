@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - '*'
+      - '!firstboot-desktop-v*'
   workflow_dispatch:
 
 env:
